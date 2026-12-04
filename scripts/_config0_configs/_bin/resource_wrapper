@@ -24,23 +24,13 @@ import shutil
 import subprocess
 import sys
 
-APP_NAME = "ansible"
 APP_DIR_ENV = "ANSIBLE_DIR"
 DEFAULT_APP_DIR = "var/tmp/ansible"
-OS_ENV_PREFIX = "ANS_VAR"
-STANDARD_ENV_VARS = (
-    "JOB_INSTANCE_ID",
-    "SCHEDULE_ID",
-    "RUN_ID",
-    "RESOURCE_TYPE",
-    "METHOD",
-    "PHASE",
-)
 
 logger = logging.getLogger("config0")
 
 
-def configure_logging() -> None:
+def _configure_logging() -> None:
     level_name = os.environ.get("ED_LOGLEVEL", "INFO").upper()
     level = getattr(logging, level_name, logging.INFO)
     logging.basicConfig(
@@ -50,14 +40,14 @@ def configure_logging() -> None:
     )
 
 
-def require_workspace_id() -> str:
+def _require_workspace_id() -> str:
     workspace_id = os.environ.get("WORKSPACE_ID")
     if not workspace_id:
         raise RuntimeError("class var WORKSPACE_ID must be set")
     return workspace_id
 
 
-def ansible_app_dir() -> str:
+def _ansible_app_dir() -> str:
     app_dir = os.environ.get(APP_DIR_ENV)
     if not app_dir:
         app_dir = DEFAULT_APP_DIR
@@ -66,7 +56,7 @@ def ansible_app_dir() -> str:
     return app_dir
 
 
-def runtime_root() -> str:
+def _runtime_root() -> str:
     for env_name in ("CHROOTFILES_DEST_DIR", "EXEC_BASE_DIR"):
         value = os.environ.get(env_name)
         if value:
@@ -74,13 +64,13 @@ def runtime_root() -> str:
     raise RuntimeError("one of CHROOTFILES_DEST_DIR or EXEC_BASE_DIR must be set")
 
 
-def resolve_exec_dir() -> str:
-    exec_dir = os.path.join(runtime_root(), ansible_app_dir())
+def _resolve_exec_dir() -> str:
+    exec_dir = os.path.join(_runtime_root(), _ansible_app_dir())
     Path(exec_dir).mkdir(parents=True, exist_ok=True)
     return exec_dir
 
 
-def parse_set_env_vars(env_vars: tuple[str, ...]) -> dict[str, str | bool]:
+def _parse_set_env_vars(env_vars: tuple[str, ...]) -> dict[str, str | bool]:
     inputargs: dict[str, str | bool] = {}
     for env_var in env_vars:
         raw = os.environ.get(env_var.upper())
@@ -95,30 +85,14 @@ def parse_set_env_vars(env_vars: tuple[str, ...]) -> dict[str, str | bool]:
     return inputargs
 
 
-def ansible_env_inputargs() -> dict[str, str]:
-    split_key = f"{OS_ENV_PREFIX}_"
-    inputargs: dict[str, str] = {}
-    for env_name, value in os.environ.items():
-        if OS_ENV_PREFIX not in env_name:
-            continue
-        parts = env_name.split(split_key)
-        if len(parts) < 2:
-            raise ValueError(
-                f"environment variable {env_name!r} contains {OS_ENV_PREFIX!r} "
-                f"but not {split_key!r}"
-            )
-        inputargs[parts[1].lower()] = value
-    return inputargs
-
-
-def merge_missing(target: dict[str, object], source: dict[str, object]) -> None:
+def _merge_missing(target: dict[str, object], source: dict[str, object]) -> None:
     for key, value in source.items():
         if key in target:
             continue
         target[key] = value
 
 
-def load_json_input(json_input: str) -> dict[str, object]:
+def _load_json_input(json_input: str) -> dict[str, object]:
     try:
         parsed = json.loads(json_input)
     except json.JSONDecodeError as exc:
@@ -128,19 +102,19 @@ def load_json_input(json_input: str) -> dict[str, object]:
     return parsed
 
 
-def resolve_method(inputargs: dict[str, object]) -> object:
+def _resolve_method(inputargs: dict[str, object]) -> object:
     if "method" in inputargs:
         return inputargs["method"]
     return "create"
 
 
-class Main:
+class _Main:
     """Run authored Ansible playbooks on the current host."""
 
     def __init__(self) -> None:
         self.classname = "AnsibleWrapper"
-        self.workspace_id = require_workspace_id()
-        self.exec_dir = resolve_exec_dir()
+        _require_workspace_id()
+        self.exec_dir = _resolve_exec_dir()
         self.inputargs: dict[str, object] = {}
         logger.debug("Instantiating %s", self.classname)
 
@@ -196,16 +170,11 @@ class Main:
             raise ValueError("ANS_VAR_exec_ymls contains an empty playbook name")
         return exec_ymls
 
-    def set_inputargs(
-        self, *, json_input: str | None = None, add_app_vars: bool = False
-    ) -> None:
+    def set_inputargs(self, *, json_input: str | None = None) -> None:
         if json_input:
-            merge_missing(self.inputargs, load_json_input(json_input))
+            _merge_missing(self.inputargs, _load_json_input(json_input))
 
-        if add_app_vars:
-            merge_missing(self.inputargs, ansible_env_inputargs())
-
-        merge_missing(self.inputargs, parse_set_env_vars(STANDARD_ENV_VARS))
+        _merge_missing(self.inputargs, _parse_set_env_vars(("METHOD",)))
         for key, value in list(self.inputargs.items()):
             if value == "False":
                 self.inputargs[key] = False
@@ -242,7 +211,7 @@ class Main:
             )
 
 
-def usage() -> None:
+def _usage() -> None:
     print(
         """
 script + environmental variables
@@ -263,21 +232,21 @@ environmental variables:
 
 
 if __name__ == "__main__":
-    configure_logging()
+    _configure_logging()
     try:
         json_input_arg = sys.argv[1]
     except IndexError:
         json_input_arg = None
 
-    main = Main()
+    main = _Main()
     if json_input_arg:
         main.set_inputargs(json_input=json_input_arg)
     else:
-        main.set_inputargs(add_app_vars=True)
+        main.set_inputargs()
 
-    method = resolve_method(main.inputargs)
+    method = _resolve_method(main.inputargs)
     if method != "create":
         print(f'method "{method}" not supported!')
-        usage()
+        _usage()
 
     main.create()

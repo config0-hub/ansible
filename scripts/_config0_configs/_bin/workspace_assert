@@ -9,7 +9,7 @@ from pathlib import Path
 EXPECTED_CONTENT = "laid by workspace_lay"
 
 
-def require_env(name: str) -> str:
+def _require_env(name: str) -> str:
     value = os.environ.get(name)
     if not value:
         raise RuntimeError(f"{name} must be set")
@@ -17,8 +17,8 @@ def require_env(name: str) -> str:
 
 
 def main() -> None:
-    workspace_id = require_env("WORKSPACE_ID")
-    chrootfiles_dest_dir = Path(require_env("CHROOTFILES_DEST_DIR"))
+    workspace_id = _require_env("WORKSPACE_ID")
+    chrootfiles_dest_dir = Path(_require_env("CHROOTFILES_DEST_DIR"))
     workspace_test_dir = chrootfiles_dest_dir / "var" / "tmp" / "workspace_test"
     from_lay_path = workspace_test_dir / "from_lay.txt"
     from_assert_path = workspace_test_dir / "from_assert.txt"
