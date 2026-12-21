@@ -109,7 +109,7 @@ def _resolve_method(inputargs: dict[str, object]) -> object:
 
 
 class _Main:
-    """Run authored Ansible playbooks on the current host."""
+    """Run authored playbooks locally on the selected SSM host."""
 
     def __init__(self) -> None:
         self.classname = "AnsibleWrapper"
@@ -196,15 +196,7 @@ class _Main:
 
         for exec_yml in exec_ymls:
             subprocess.run(
-                [
-                    ansible_playbook,
-                    "-i",
-                    "localhost,",
-                    "-c",
-                    "local",
-                    exec_yml,
-                    *extra_vars,
-                ],
+                [ansible_playbook, "-i", "localhost,", "-c", "local", exec_yml, *extra_vars],
                 check=True,
                 cwd=ansible_dir,
                 env=ansible_env,
@@ -223,7 +215,7 @@ script + json_input (as argument)
 environmental variables:
 
     WORKSPACE_ID
-    METHOD=create
+    METHOD=ssh_key|hosts|create
     ANS_VAR_exec_ymls=entry_point/playbook.yml[,entry_point/next.yml]
     ANS_VAR_<name>=<value>
 """
@@ -245,8 +237,10 @@ if __name__ == "__main__":
         main.set_inputargs()
 
     method = _resolve_method(main.inputargs)
-    if method != "create":
+    # The default layout runs both preparation actions before create.
+    # SSM already selected the host and needs neither SSH nor an inventory.
+    if method == "create":
+        main.create()
+    elif method not in ("ssh_key", "hosts"):
         print(f'method "{method}" not supported!')
         _usage()
-
-    main.create()
