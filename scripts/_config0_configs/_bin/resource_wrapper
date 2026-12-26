@@ -43,7 +43,10 @@ def _configure_logging() -> None:
 def _require_workspace_id() -> str:
     workspace_id = os.environ.get("WORKSPACE_ID")
     if not workspace_id:
-        raise RuntimeError("class var WORKSPACE_ID must be set")
+        raise RuntimeError(
+            "WORKSPACE_ID is not set: pass workspace_id to stack.add_groups_to_host "
+            "in the stack that places this order"
+        )
     return workspace_id
 
 
@@ -155,6 +158,9 @@ class _Main:
                 raise ValueError("ANS_VAR_ must include a variable name")
             if value[:1] in {"[", "{"}:
                 extra_vars[name] = json.loads(value)
+            elif value in {"True", "False"}:
+                # A stack's Python flag reaches the order as text.
+                extra_vars[name] = value == "True"
             else:
                 extra_vars[name] = value
         return ["-e", json.dumps(extra_vars)]
