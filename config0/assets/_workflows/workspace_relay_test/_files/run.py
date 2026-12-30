@@ -2,7 +2,7 @@
 
 
 def _workspace_groups(workflow):
-    return workflow.workspace_lay.name, workflow.workspace_check.name
+    return workflow.execgroups.workspace_lay.name, workflow.execgroups.workspace_check.name
 
 
 def _add_workspace_lay(workflow, *, group, workspace_id):
@@ -11,8 +11,8 @@ def _add_workspace_lay(workflow, *, group, workspace_id):
         human_description="Lay a marker file into the shared workspace",
         workspace_id=workspace_id,
         automation_phase="validation",
-        hostname=workflow.hostname,
-        install_name=workflow.install_name,
+        hostname=workflow.vars.hostname,
+        install_name=workflow.vars.install_name,
         groups=[group],
     )
 
@@ -23,8 +23,8 @@ def _add_workspace_check(workflow, *, group, workspace_id):
         human_description="Assert the shared workspace contains the laid marker file",
         workspace_id=workspace_id,
         automation_phase="validation",
-        hostname=workflow.hostname,
-        install_name=workflow.install_name,
+        hostname=workflow.vars.hostname,
+        install_name=workflow.vars.install_name,
         groups=[group],
     )
 
@@ -51,31 +51,20 @@ def _run_isolation(workflow, *, check_group):
     workflow.unset_parallel(wait_all=True)
 
 
-def run(workflowargs):
-    workflow = newWorkflow(workflowargs)
-
-    workflow.parse.add_required(key="hostname", types="str")
+def run(wf):
+    wf.required("hostname", types="str")
     # selects the ssm_ec2_exec_eventbridge install the host orders run through
-    workflow.parse.add_required(key="install_name", types="str")
-    workflow.parse.add_required(
-        key="mode",
-        types="str",
-        choices=["two_calls", "isolation"],
-    )
+    wf.required("install_name", types="str")
+    mode = wf.required("mode", types="str", choices=["two_calls", "isolation"])
 
-    workflow.add_execgroup("config0-hub:::ansible::workspace_lay", "workspace_lay")
-    workflow.add_execgroup("config0-hub:::ansible::workspace_check", "workspace_check")
+    wf.add_execgroup("config0-hub:::ansible::workspace_lay", "workspace_lay")
+    wf.add_execgroup("config0-hub:::ansible::workspace_check", "workspace_check")
 
-    workflow.init_variables()
-    workflow.init_execgroups()
+    lay_group, check_group = _workspace_groups(wf)
 
-    lay_group, check_group = _workspace_groups(workflow)
-
-    if workflow.mode == "two_calls":
-        _run_two_calls(workflow, lay_group=lay_group, check_group=check_group)
-    elif workflow.mode == "isolation":
-        _run_isolation(workflow, check_group=check_group)
+    if mode == "two_calls":
+        _run_two_calls(wf, lay_group=lay_group, check_group=check_group)
+    elif mode == "isolation":
+        _run_isolation(wf, check_group=check_group)
     else:
-        raise ValueError(f"unsupported workspace relay mode: {workflow.mode!r}")
-
-    return workflow.get_results()
+        raise ValueError(f"unsupported workspace relay mode: {mode!r}")
